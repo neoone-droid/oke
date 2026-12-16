@@ -9,10 +9,10 @@ jobs:
         with: { distribution: temurin, java-version: '17' }
       - uses: gradle/actions/setup-gradle@v4
         with: { gradle-version: '8.7' }
-      - run: unzip -o linkbypass.zip
-      - run: gradle -p linkbypass assembleDebug
+      - run: unzip -o File.zip
+      - run: gradle -p File assembleDebug
       - uses: actions/upload-artifact@v4
         with:
-          name: LinkBypass-apk
-          path: linkbypass/app/build/outputs/apk/debug/app-debug.apk
+          name: File-apk
+          path: File/app/build/outputs/apk/debug/app-debug.apk
           
