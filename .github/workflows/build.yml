@@ -2,7 +2,6 @@ name: Build APK
 
 on:
   push:
-  pull_request:
   workflow_dispatch:
 
 jobs:
@@ -11,20 +10,28 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      - name: Ekstrak File.zip
+        run: |
+          mkdir -p src
+          unzip -q File.zip -d src
+          # cari folder yang berisi settings.gradle.kts
+          DIR=$(dirname "$(find src -name settings.gradle.kts | head -n 1)")
+          echo "PROJECT_DIR=$DIR" >> $GITHUB_ENV
+
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: 17
 
-      # Project tidak punya gradlew, jadi pakai Gradle 8.7 langsung
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: 8.7
 
       - name: Build debug APK
+        working-directory: ${{ env.PROJECT_DIR }}
         run: gradle :app:assembleDebug --stacktrace
 
       - uses: actions/upload-artifact@v4
         with:
           name: FileManager-debug-apk
-          path: app/build/outputs/apk/debug/*.apk
+          path: ${{ env.PROJECT_DIR }}/app/build/outputs/apk/debug/*.apk
