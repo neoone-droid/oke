@@ -1,18 +1,70 @@
-name: Build APK
-on: [push, workflow_dispatch]
+
+name: Build Strata APK
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+
 jobs:
   build:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
+    timeout-minutes: 150
+
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-java@v4
-        with: { distribution: temurin, java-version: '17' }
-      - uses: gradle/actions/setup-gradle@v4
-        with: { gradle-version: '8.7' }
-      - run: unzip -o File.zip
-      - run: gradle -p File assembleDebug
-      - uses: actions/upload-artifact@v4
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Java 17
+        uses: actions/setup-java@v4
         with:
-          name: File-apk
-          path: File/app/build/outputs/apk/debug/app-debug.apk
-          
+          distribution: temurin
+          java-version: '17'
+
+      - name: Setup Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Extract File.zip
+        shell: bash
+        run: |
+          ZIP=$(find . -maxdepth 3 -type f -iname "File.zip" -print -quit)
+
+          if [ -z "$ZIP" ]; then
+            echo "ERROR: File.zip tidak ditemukan"
+            exit 1
+          fi
+
+          mkdir -p extracted
+          unzip -q "$ZIP" -d extracted
+
+          echo "Isi ZIP:"
+          find extracted -maxdepth 3 -type f | head -100
+
+      - name: Locate Gradle project
+        shell: bash
+        run: |
+          WRAPPER=$(find extracted -type f -name gradlew -print -quit)
+
+          if [ -z "$WRAPPER" ]; then
+            echo "ERROR: gradlew tidak ditemukan dalam ZIP"
+            exit 1
+          fi
+
+          ROOT=$(dirname "$WRAPPER")
+          echo "PROJECT_DIR=$ROOT" >> "$GITHUB_ENV"
+          echo "Project ditemukan: $ROOT"
+
+      - name: Build APK
+        shell: bash
+        run: |
+          cd "$PROJECT_DIR"
+          chmod +x gradlew
+          ./gradlew :app:assembleDebug --stacktrace
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: Strata-debug
+          path: |
+            **/build/outputs/apk/debug/*.apk
+          if-no-files-found: error
