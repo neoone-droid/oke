@@ -12,15 +12,28 @@ jobs:
 
       - name: Ekstrak zip proyek (jika ada)
         run: |
-          zip=$(ls *.zip 2>/dev/null | head -n 1 || true)
-          if [ -n "$zip" ]; then
+          count=$(ls *.zip 2>/dev/null | wc -l)
+          if [ "$count" -gt 1 ]; then
+            echo "::error::Ada $count file zip di root repo: $(ls *.zip | tr '\n' ' '). Hapus yang lama, sisakan satu."
+            exit 1
+          fi
+          if [ "$count" -eq 1 ]; then
+            zip=$(ls *.zip)
+            echo "Memakai zip: $zip ($(stat -c %s "$zip") byte)"
             mkdir -p _unz
             unzip -q "$zip" -d _unz
             proj=$(dirname "$(find _unz -name settings.gradle.kts | head -n 1)")
             echo "PROJECT_DIR=$proj" >> "$GITHUB_ENV"
           else
+            echo "Tidak ada zip, memakai file di repo langsung"
             echo "PROJECT_DIR=." >> "$GITHUB_ENV"
           fi
+
+      - name: Cek versi kode
+        run: |
+          if grep -rq "AppsViewer" "$PROJECT_DIR/app/src"; then echo "Kode: tahap B (terbaru)"
+          elif grep -rq "MediaViewer" "$PROJECT_DIR/app/src"; then echo "Kode: tahap A"
+          else echo "Kode: versi lama"; fi
 
       - uses: actions/setup-java@v4
         with:
