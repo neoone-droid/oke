@@ -1,108 +1,51 @@
-name: Build Debug APK
+name: Build FileManager APK
 
 on:
   push:
-    branches: ["**"]
-    tags: ["v*"]
+    branches: [ main, master ]
   pull_request:
+    branches: [ main, master ]
   workflow_dispatch:
-
-permissions:
-  contents: write
-
-concurrency:
-  group: android-build-${{ github.ref }}
-  cancel-in-progress: true
 
 jobs:
   build:
-    runs-on: ubuntu-24.04
-    timeout-minutes: 45
+    runs-on: ubuntu-latest
 
     steps:
-      - name: Checkout repository
+      - name: Checkout Repository
         uses: actions/checkout@v4
 
-      - name: Locate Android project
-        id: project
-        shell: bash
+      - name: Extract Zip Archive
         run: |
-          set -euo pipefail
-          SETTINGS_FILE="$(find "$GITHUB_WORKSPACE" -type f \\
-            \( -name settings.gradle -o -name settings.gradle.kts \) \\
-            -not -path '*/.git/*' -print -quit)"
-          if [[ -z "$SETTINGS_FILE" ]]; then
-            echo "ERROR: settings.gradle atau settings.gradle.kts tidak ditemukan."
-            echo "Pastikan isi folder proyek Android sudah di-push ke repository."
+          if [ -f "FileManager-Android-v1.1.zip" ]; then
+            echo "Unzipping FileManager-Android-v1.1.zip..."
+            unzip -o FileManager-Android-v1.1.zip
+          else
+            echo "Error: FileManager-Android-v1.1.zip tidak ditemukan!"
             exit 1
           fi
-          PROJECT_DIR="$(dirname "$SETTINGS_FILE")"
-          if [[ ! -f "$PROJECT_DIR/app/build.gradle" && ! -f "$PROJECT_DIR/app/build.gradle.kts" ]]; then
-            echo "ERROR: Modul app tidak ditemukan di: $PROJECT_DIR/app"
-            exit 1
-          fi
-          echo "dir=$PROJECT_DIR" >> "$GITHUB_OUTPUT"
-          echo "Android project: $PROJECT_DIR"
 
       - name: Set up JDK 17
         uses: actions/setup-java@v4
         with:
-          distribution: temurin
           java-version: '17'
+          distribution: 'temurin'
 
-      # GitHub-hosted Ubuntu already provides Android SDK. Avoid setup-android
-      # here because its command-line-tools version replacement caused the failure.
-      - name: Install Android SDK packages
-        shell: bash
-        run: |
-          set -euo pipefail
-          SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-}}"
-          if [[ -z "$SDK_ROOT" || ! -x "$SDK_ROOT/cmdline-tools/latest/bin/sdkmanager" ]]; then
-            echo "ERROR: sdkmanager bawaan runner tidak ditemukan."
-            echo "ANDROID_HOME=${ANDROID_HOME:-unset}"
-            exit 1
-          fi
-          SDKMANAGER="$SDK_ROOT/cmdline-tools/latest/bin/sdkmanager"
-          yes | "$SDKMANAGER" --sdk_root="$SDK_ROOT" --licenses >/dev/null || true
-          "$SDKMANAGER" --sdk_root="$SDK_ROOT" \\
-            "platform-tools" \\
-            "platforms;android-35" \\
-            "build-tools;35.0.0"
-          echo "ANDROID_HOME=$SDK_ROOT" >> "$GITHUB_ENV"
-          echo "ANDROID_SDK_ROOT=$SDK_ROOT" >> "$GITHUB_ENV"
+      - name: Setup Android SDK
+        uses: android-actions/setup-android@v3
 
-      - name: Set up Gradle 8.7
-        uses: gradle/actions/setup-gradle@v4
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v3
         with:
-          gradle-version: '8.7'
+          gradle-version: '8.7' # Bisa disesuaikan jika gradle-wrapper.properties pakai versi lain
 
       - name: Build Debug APK
-        working-directory: ${{ steps.project.outputs.dir }}
-        run: gradle :app:assembleDebug --no-daemon --stacktrace
-
-      - name: Prepare APK artifact
-        working-directory: ${{ steps.project.outputs.dir }}
-        shell: bash
+        working-directory: ./FileManager
         run: |
-          set -euo pipefail
-          mkdir -p dist
-          APK="$(find app/build/outputs/apk/debug -maxdepth 1 -type f -name '*.apk' -print -quit)"
-          if [[ -z "$APK" ]]; then
-            echo "ERROR: APK debug tidak dihasilkan."
-            exit 1
-          fi
-          cp "$APK" "dist/FileManager-debug-${GITHUB_SHA::7}.apk"
+          gradle assembleDebug --no-daemon
 
-      - name: Upload APK
+      - name: Upload APK Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: FileManager-debug-apk
-          path: ${{ steps.project.outputs.dir }}/dist/*.apk
-          if-no-files-found: error
-          retention-days: 14
-
-      - name: Attach APK to GitHub Release
-        if: startsWith(github.ref, 'refs/tags/v')
-        uses: softprops/action-gh-release@v2
-        with:
-          files: ${{ steps.project.outputs.dir }}/dist/*.apk
+          name: FileManager-Debug-APK
+          path: FileManager/app/build/outputs/apk/debug/*.apk
